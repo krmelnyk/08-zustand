@@ -1,0 +1,55 @@
+'use client';
+import type { NoteTag } from '@/types/note';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useDebouncedCallback } from 'use-debounce';
+import { fetchNotes } from '@/lib/api';
+import SearchBox from '@/components/SearchBox/SearchBox';
+import Pagination from '@/components/Pagination/Pagination';
+import NoteList from '@/components/NoteList/NoteList';
+import Link from 'next/link';
+import css from './NotesPage.module.css';
+
+export default function NotesClient({ tag }: { tag?: NoteTag }) {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const handleSearch = useDebouncedCallback((value: string) => {
+    setSearch(value.trim());
+    setPage(1);
+  }, 400);
+  const { data, isFetching } = useQuery({
+    queryKey: ['notes', page, search, tag],
+    throwOnError: true,
+    queryFn: () => fetchNotes({ page, search, tag }),
+  });
+  return (
+    <div className={css.app}>
+      <header className={css.toolbar}>
+        <SearchBox onSearch={handleSearch} />
+        {data && data.totalPages > 1 && (
+          <Pagination
+            page={page}
+            totalPages={data.totalPages}
+            onChange={setPage}
+          />
+        )}
+        <Link href="/notes/action/create" className={css.button}>
+          Create note +
+        </Link>
+      </header>
+      {isFetching && <p role="status">Loading notes…</p>}
+      {data && data.notes.length > 0 && (
+        <NoteList
+          notes={data.notes}
+          onLastDelete={() => setPage(Math.max(1, page - 1))}
+        />
+      )}
+      {data && !data.notes.length && !isFetching && (
+        <p role="status">
+          {search ? 'No matching notes.' : 'No notes yet.'}{' '}
+          {page > 1 && <button onClick={() => setPage(1)}>First page</button>}
+        </p>
+      )}
+    </div>
+  );
+}
